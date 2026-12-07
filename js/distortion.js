@@ -18,10 +18,10 @@ window.Distortion = (() => {
   // Distances are measured on a 660 px short side and scale with the drawing area.
   const levels = [
     { distance: 3, angle: .1, scale: .001, wave: .15, share: .2 },
-    { distance: 7, angle: .6, scale: .008, wave: .55, share: .35 },
-    { distance: 17, angle: 2, scale: .025, wave: 1.5, share: .55 },
-    { distance: 32, angle: 5, scale: .055, wave: 3.5, share: .75 },
-    { distance: 58, angle: 10, scale: .11, wave: 7, share: 1 }
+    { distance: 11, angle: 1.2, scale: .015, wave: .9, share: .45 },
+    { distance: 23, angle: 3, scale: .035, wave: 2.1, share: .65 },
+    { distance: 41, angle: 7, scale: .075, wave: 4.6, share: .8 },
+    { distance: 70, angle: 13, scale: .145, wave: 9, share: 1 }
   ];
 
   function makeTransform(stroke, profile, width, height) {
