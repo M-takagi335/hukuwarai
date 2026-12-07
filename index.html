@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf4e6">
+  <title>書く福笑い</title>
+  <link rel="icon" href="./assets/umbrella.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/style.css">
+  <script defer src="./js/drawing.js"></script>
+  <script defer src="./js/distortion.js"></script>
+  <script defer src="./js/main.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><img src="./assets/umbrella.svg" alt="" width="37" height="37"><span>書く福笑い</span></div>
+    <ol class="steps" aria-label="ゲームの進行">
+      <li aria-current="step">はじめる</li><li>描く</li><li>できあがり</li>
+    </ol>
+  </header>
+  <main>
+    <section id="start" class="intro" aria-labelledby="title">
+      <div class="intro-copy">
+        <h1 id="title">書く<br><span>福笑い</span></h1>
+        <p>まじめに描いた絵が、<br>ボタンひとつでへんてこに。</p>
+        <button id="start-game" class="primary">お絵描きをはじめる <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="sample" aria-hidden="true">
+        <img src="./assets/umbrella.svg" alt="" width="300" height="300">
+      </div>
+    </section>
+    <section id="game" hidden aria-labelledby="game-title">
+      <div class="game-head">
+        <div><p id="prompt-label" class="eyebrow">今日のお題</p><h1 id="game-title" tabindex="-1"></h1></div>
+        <button id="change-prompt">お題を変える <span aria-hidden="true">↻</span></button>
+      </div>
+      <div class="desk">
+        <div class="paper">
+          <canvas id="drawing" width="960" height="660" aria-label="お絵描きキャンバス">Canvas に対応したブラウザで遊べます。</canvas>
+        </div>
+        <aside class="controls">
+          <div id="draw-controls">
+            <div class="tool-row">
+              <button id="pen" aria-pressed="true">ペン</button>
+              <button id="eraser" aria-pressed="false">消しゴム</button>
+            </div>
+            <fieldset><legend>ペンの色</legend><div id="colors" class="colors"></div></fieldset>
+            <label class="range-label" for="width">太さ <output id="width-value" for="width">8</output></label>
+            <input id="width" type="range" min="2" max="42" value="8">
+            <div class="tool-row history">
+              <button id="undo" disabled>↶ 取り消す</button>
+              <button id="clear" disabled>全消去</button>
+            </div>
+          </div>
+          <div id="result-controls" hidden>
+            <div class="tool-row compare" role="group" aria-label="絵を比較">
+              <button id="before" aria-pressed="false">元の絵</button>
+              <button id="after" aria-pressed="true">福笑い</button>
+            </div>
+            <button id="save" class="save">PNGで保存 ↓</button>
+          </div>
+          <div class="finish">
+            <label class="range-label" for="strength">崩れ具合 <output id="strength-value" for="strength">ほどほど</output></label>
+            <input id="strength" type="range" min="1" max="5" value="3">
+            <button id="transform" class="primary" disabled>福笑いにする</button>
+            <button id="restart" hidden>最初から描き直す</button>
+          </div>
+        </aside>
+      </div>
+      <p id="status" role="status" class="status"></p>
+    </section>
+  </main>
+</body>
+</html>
