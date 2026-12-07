@@ -130,12 +130,12 @@ function transform() {
   }
   const start = performance.now();
   function animate(now) {
-    const progress = Math.max(0, Math.min(1, (now - start) / 760));
+    const progress = Math.max(0, Math.min(1, (now - start) / 1050));
     if (progress === 1) {
       complete();
       return;
     }
-    renderResult(result, 1 - (1 - progress) ** 3);
+    renderResult(result, progress * progress * (3 - 2 * progress));
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
@@ -198,5 +198,7 @@ byId("width").addEventListener("input", event => {
   byId("width-value").value = event.target.value;
 });
 byId("strength").addEventListener("input", event => {
-  byId("strength-value").value = ["ほんのり", "控えめ", "ほどほど", "大胆", "めちゃくちゃ"][event.target.value - 1];
+  const label = ["ほんのり", "控えめ", "ほどほど", "大胆", "めちゃくちゃ"][event.target.value - 1];
+  byId("strength-value").value = label;
+  event.target.setAttribute("aria-valuetext", label);
 });

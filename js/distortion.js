@@ -15,47 +15,106 @@ window.Distortion = (() => {
     return result;
   }
 
-  function makeTransform(stroke, strength, width, height) {
+  // Distances are measured on a 660 px short side and scale with the drawing area.
+  const levels = [
+    { distance: 3, angle: .1, scale: .001, wave: .15, share: .2 },
+    { distance: 7, angle: .6, scale: .008, wave: .55, share: .35 },
+    { distance: 17, angle: 2, scale: .025, wave: 1.5, share: .55 },
+    { distance: 32, angle: 5, scale: .055, wave: 3.5, share: .75 },
+    { distance: 58, angle: 10, scale: .11, wave: 7, share: 1 }
+  ];
+
+  function makeTransform(stroke, profile, width, height) {
     const box = bounds(stroke.points);
     const centerX = (box.left + box.right) / 2;
     const centerY = (box.top + box.bottom) / 2;
-    const angle = random(.42, 1.3) * (Math.random() < .5 ? -1 : 1) * strength;
-    const scale = 1 + random(-.54, .65) * strength;
-    const cosine = Math.cos(angle);
-    const sine = Math.sin(angle);
+    const size = Math.min(width, height) / 660;
+    const signed = limit => random(.55, 1) * limit * (Math.random() < .5 ? -1 : 1);
+    const angle = signed(profile.angle) * Math.PI / 180;
+    const scaleDelta = signed(profile.scale);
     const phaseX = random(0, 2 * Math.PI);
     const phaseY = random(0, 2 * Math.PI);
-    const wave = random(12, 39) * strength;
-    const slideAngle = random(0, 2 * Math.PI);
-    const slide = random(72, 210) * strength;
-    const local = ({ x, y }) => {
-      const dx = x - centerX;
-      const dy = y - centerY;
-      return {
-        x: scale * (dx * cosine - dy * sine) + wave * Math.sin(dy / 49 + dx / 86 + phaseX),
-        y: scale * (dx * sine + dy * cosine) + wave * Math.sin(dx / 57 - dy / 92 + phaseY)
-      };
-    };
+    const wave = random(.55, 1) * profile.wave * size;
+    const direction = random(0, 2 * Math.PI);
+    const distance = random(.55, 1) * profile.distance * size;
+    const dx = Math.cos(direction) * distance;
+    const dy = Math.sin(direction) * distance;
+    const radius = stroke.width / 2;
+    const limit = profile.distance * size;
 
-    const shape = bounds(stroke.points.map(local));
-    const margin = 12 + stroke.width * scale / 2;
-    const fit = Math.min(1,
-      (width - 2 * margin) / Math.max(1, shape.right - shape.left),
-      (height - 2 * margin) / Math.max(1, shape.bottom - shape.top));
-    const offsetX = clamp(centerX + Math.cos(slideAngle) * slide,
-      margin - shape.left * fit, width - margin - shape.right * fit);
-    const offsetY = clamp(centerY + Math.sin(slideAngle) * slide,
-      margin - shape.top * fit, height - margin - shape.bottom * fit);
-    const move = point => {
-      const { x, y } = local(point);
-      return { x: x * fit + offsetX, y: y * fit + offsetY };
-    };
-    return { move, widthScale: scale * fit };
+    function fit(factor, preserveEdges) {
+      const scale = 1 + scaleDelta * factor;
+      const cosine = Math.cos(angle * factor);
+      const sine = Math.sin(angle * factor);
+      const local = ({ x, y }) => {
+        const px = x - centerX;
+        const py = y - centerY;
+        return {
+          x: centerX + scale * (px * cosine - py * sine) +
+            wave * factor * Math.sin(py / (49 * size) + px / (86 * size) + phaseX),
+          y: centerY + scale * (px * sine + py * cosine) +
+            wave * factor * Math.sin(px / (57 * size) - py / (92 * size) + phaseY)
+        };
+      };
+      const shape = bounds(stroke.points.map(local));
+      const padding = radius * scale;
+      const left = preserveEdges ? Math.min(0, box.left - radius) : 0;
+      const right = preserveEdges ? Math.max(width, box.right + radius) : width;
+      const top = preserveEdges ? Math.min(0, box.top - radius) : 0;
+      const bottom = preserveEdges ? Math.max(height, box.bottom + radius) : height;
+      const minX = left + padding - shape.left;
+      const maxX = right - padding - shape.right;
+      const minY = top + padding - shape.top;
+      const maxY = bottom - padding - shape.bottom;
+      if (minX > maxX || minY > maxY) return null;
+
+      // The nearest feasible offset must also respect the translation budget.
+      const nearX = clamp(0, minX, maxX);
+      const nearY = clamp(0, minY, maxY);
+      if (Math.hypot(nearX, nearY) > limit) return null;
+      let offsetX = clamp(dx, minX, maxX);
+      let offsetY = clamp(dy, minY, maxY);
+      if (Math.hypot(offsetX, offsetY) > limit) {
+        const extraX = offsetX - nearX;
+        const extraY = offsetY - nearY;
+        const remaining = Math.max(0, limit ** 2 - nearX ** 2 - nearY ** 2);
+        const dot = nearX * extraX + nearY * extraY;
+        const fraction = remaining === 0 ? 0 :
+          remaining / (Math.hypot(dot, Math.hypot(extraX, extraY) * Math.sqrt(remaining)) + dot);
+        offsetX = nearX + extraX * fraction;
+        offsetY = nearY + extraY * fraction;
+      }
+      return {
+        move(point) {
+          const { x, y } = local(point);
+          return { x: x + offsetX, y: y + offsetY };
+        },
+        widthScale: scale
+      };
+    }
+
+    for (const preserveEdges of [false, true]) {
+      for (const factor of [1, .5, .25, 0]) {
+        const transformation = fit(factor, preserveEdges);
+        if (transformation) return transformation;
+      }
+    }
+    return { move: point => point, widthScale: 1 };
+  }
+
+  function chooseStrokes(count, share) {
+    const indices = Array.from({ length: count }, (_, index) => index);
+    const selectedCount = Math.ceil(count * share);
+    for (let index = 0; index < selectedCount; index++) {
+      const swap = index + Math.floor(Math.random() * (count - index));
+      [indices[index], indices[swap]] = [indices[swap], indices[index]];
+    }
+    return new Set(indices.slice(0, selectedCount));
   }
 
   function prepare(strokes, level, width, height) {
-    const strength = [.25, .43, .65, .84, 1][level - 1];
-    const transformed = [];
+    const profile = levels[level - 1];
+    const visible = [];
     const mask = document.createElement("canvas");
     mask.width = width;
     mask.height = height;
@@ -65,12 +124,6 @@ window.Distortion = (() => {
     // Later erasers travel with each earlier pen stroke they affected.
     for (const [index, stroke] of strokes.entries()) {
       if (stroke.erase) continue;
-      const { move, widthScale } = makeTransform(stroke, strength, width, height);
-      const mapStroke = original => ({
-        original,
-        target: original.points.map(move),
-        targetWidth: original.width * widthScale
-      });
       const ink = bounds(stroke.points);
       const erasures = erasers.filter(({ stroke: eraser, index: eraserIndex, area }) => {
         const padding = (eraser.width + stroke.width) / 2;
@@ -78,9 +131,19 @@ window.Distortion = (() => {
           area.bottom + padding >= ink.top && area.top - padding <= ink.bottom;
       }).map(entry => entry.stroke);
       if (erasures.length && !hasRemainingInk(maskContext, stroke, ink, erasures)) continue;
-      transformed.push({ ink: mapStroke(stroke), erasures: erasures.map(mapStroke) });
+      visible.push({ stroke, erasures });
     }
-    return transformed;
+
+    const selected = chooseStrokes(visible.length, profile.share);
+    return visible.map(({ stroke, erasures }, index) => {
+      const transform = selected.has(index) ? makeTransform(stroke, profile, width, height) : null;
+      const mapStroke = original => ({
+        original,
+        target: transform ? original.points.map(transform.move) : original.points,
+        targetWidth: original.width * (transform?.widthScale ?? 1)
+      });
+      return { ink: mapStroke(stroke), erasures: erasures.map(mapStroke) };
+    });
   }
 
   function hasRemainingInk(context, stroke, ink, erasures) {
