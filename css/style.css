@@ -27,6 +27,7 @@ button {
 button:hover:not(:disabled) { background: #fff0bc; }
 button:disabled { opacity: .47; cursor: default; }
 :focus-visible { outline: 3px solid #246d67; outline-offset: 3px; }
+#game-title:focus-visible { outline: none; }
 .site-header {
   min-height: 72px;
   padding: .75rem max(1rem, calc((100vw - 1100px) / 2));

@@ -23,7 +23,7 @@ window.Drawing = (() => {
     const operations = [];
     const surface = canvas.parentElement;
     const viewport = surface.parentElement;
-    const touches = new Map();
+    let touchStroke = null;
     let zoom = 1;
     let viewX = 0;
     let viewY = 0;
@@ -105,8 +105,9 @@ window.Drawing = (() => {
         `translate(${viewX * 100}%, ${viewY * 100}%) scale(${zoom})`;
     }
 
-    function pinchPosition() {
-      const [first, second] = touches.values();
+    function pinchPosition(touches) {
+      const first = touches[0];
+      const second = touches[1];
       const rect = viewport.getBoundingClientRect();
       return {
         x: ((first.clientX + second.clientX) / 2 - rect.left) / rect.width,
@@ -115,8 +116,8 @@ window.Drawing = (() => {
       };
     }
 
-    function startPinch() {
-      const position = pinchPosition();
+    function startPinch(touches) {
+      const position = pinchPosition(touches);
       pinch = {
         anchorX: (position.x - viewX) / zoom,
         anchorY: (position.y - viewY) / zoom,
@@ -126,14 +127,14 @@ window.Drawing = (() => {
       pinching = true;
       // The first finger may have started a stroke before the second arrived.
       active = null;
-      pointer = null;
+      touchStroke = null;
       hidePreview();
       render();
       onChange({ canUndo: false, visibleInk, drawing: true });
     }
 
-    function movePinch() {
-      const position = pinchPosition();
+    function movePinch(touches) {
+      const position = pinchPosition(touches);
       const scale = Math.min(4, Math.max(1, pinch.zoom * position.distance / pinch.distance));
       setView(scale, position.x - pinch.anchorX * scale, position.y - pinch.anchorY * scale);
     }
@@ -157,64 +158,111 @@ window.Drawing = (() => {
       }
     }
 
+    function beginStroke(position) {
+      active = { ...brush(), points: [point(position, canvas.getBoundingClientRect())] };
+      updatePreview(position);
+      render();
+      onChange({ canUndo: false, visibleInk, drawing: true });
+    }
+
+    function finishStroke(position, hover = false) {
+      if (position) addPoints(position);
+      operations.push(active);
+      active = null;
+      if (hover) updatePreview(position);
+      else hidePreview();
+      update();
+    }
+
     canvas.addEventListener("pointerdown", event => {
-      if (!editable || event.button !== 0) return;
-      if (event.pointerType === "touch") {
-        if (pointer !== null && !touches.size) return;
-        touches.set(event.pointerId, event);
-        canvas.setPointerCapture(event.pointerId);
-        if (touches.size === 2) startPinch();
-        if (pinching) return;
-      }
-      if (pointer !== null || pinching || !event.isPrimary) return;
+      if (!editable || event.pointerType === "touch" || event.button !== 0 ||
+          !event.isPrimary || pointer !== null || touchStroke !== null || pinching) return;
       event.preventDefault();
       pointer = event.pointerId;
       canvas.setPointerCapture(pointer);
-      active = { ...brush(), points: [point(event, canvas.getBoundingClientRect())] };
-      updatePreview(event);
-      render();
-      onChange({ canUndo: false, visibleInk, drawing: true });
+      beginStroke(event);
     });
 
     canvas.addEventListener("pointerenter", event => {
-      if (event.isPrimary && event.pointerType !== "touch" && pointer === null && !pinching) updatePreview(event);
+      if (event.isPrimary && event.pointerType !== "touch" && pointer === null &&
+          touchStroke === null && !pinching) updatePreview(event);
     });
-    canvas.addEventListener("pointerleave", hidePreview);
-
+    canvas.addEventListener("pointerleave", event => {
+      if (event.pointerType !== "touch") hidePreview();
+    });
     canvas.addEventListener("pointermove", event => {
-      if (touches.has(event.pointerId)) {
-        touches.set(event.pointerId, event);
-        if (pinching && touches.size >= 2) movePinch();
-      }
-      if (pinching || !event.isPrimary || (pointer !== null && event.pointerId !== pointer)) return;
-      if (event.pointerType !== "touch" || event.pointerId === pointer) updatePreview(event);
+      if (event.pointerType === "touch" || !event.isPrimary || pinching || touchStroke !== null ||
+          (pointer !== null && event.pointerId !== pointer)) return;
+      updatePreview(event);
       if (event.pointerId !== pointer) return;
       addPoints(event);
       render();
     });
 
-    function finish(event) {
-      if (touches.delete(event.pointerId) && pinching) {
-        if (touches.size >= 2) startPinch();
-        if (!touches.size) {
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      canvas.addEventListener(type, event => {
+        if (event.pointerId !== pointer) return;
+        pointer = null;
+        const ended = event.type === "pointerup";
+        finishStroke(ended ? event : null, ended);
+      });
+    }
+
+    // Safari can take over a pinch before both pointer streams are available.
+    // Read both contacts from the same non-passive touch event.
+    const preventDefault = event => {
+      if (editable && event.cancelable) event.preventDefault();
+    };
+
+    canvas.addEventListener("touchstart", event => {
+      if (!editable || pointer !== null) return;
+      preventDefault(event);
+      const touches = event.targetTouches;
+      if (touches.length === 2) startPinch(touches);
+      if (touches.length !== 1 || pinching || touchStroke !== null) return;
+      touchStroke = touches[0].identifier;
+      beginStroke(touches[0]);
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", event => {
+      if (!editable || pointer !== null) return;
+      preventDefault(event);
+      const touches = event.targetTouches;
+      if (touches.length >= 2) {
+        if (!pinching) startPinch(touches);
+        else movePinch(touches);
+        return;
+      }
+      const touch = touches[0];
+      if (pinching || !touch || touch.identifier !== touchStroke) return;
+      updatePreview(touch);
+      addPoints(touch);
+      render();
+    }, { passive: false });
+
+    function endTouch(event) {
+      if (!editable) return;
+      preventDefault(event);
+      if (pinching) {
+        const touches = event.targetTouches;
+        if (touches.length >= 2) startPinch(touches);
+        if (!touches.length) {
           pinching = false;
           pinch = null;
           update();
         }
         return;
       }
-      if (event.pointerId !== pointer) return;
-      if (event.type === "pointerup") addPoints(event);
-      operations.push(active);
-      active = null;
-      pointer = null;
-      if (event.type === "pointerup" && event.pointerType !== "touch") updatePreview(event);
-      else hidePreview();
-      update();
+      const touch = Array.from(event.changedTouches).find(contact => contact.identifier === touchStroke);
+      if (!touch) return;
+      touchStroke = null;
+      finishStroke(event.type === "touchend" ? touch : null);
     }
 
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-      canvas.addEventListener(type, finish);
+    canvas.addEventListener("touchend", endTouch, { passive: false });
+    canvas.addEventListener("touchcancel", endTouch);
+    for (const type of ["gesturestart", "gesturechange"]) {
+      viewport.addEventListener(type, preventDefault, { passive: false });
     }
 
     return {
@@ -230,12 +278,12 @@ window.Drawing = (() => {
         }
       },
       undo() {
-        if (pointer !== null || !editable) return;
+        if (pointer !== null || touchStroke !== null || pinching || !editable) return;
         operations.pop();
         update();
       },
       clear() {
-        if (pointer !== null || !editable || !visibleInk) return;
+        if (pointer !== null || touchStroke !== null || pinching || !editable || !visibleInk) return;
         operations.push({ clear: true });
         update();
       },
