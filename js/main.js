@@ -24,7 +24,7 @@ const drawing = Drawing.create(canvas, () => ({
 }), next => {
   state = next;
   updateControls();
-});
+}, byId("eraser-ring"));
 const renderResult = Distortion.renderer(canvas);
 
 function announce(message) {
@@ -78,6 +78,7 @@ function selectTool(useEraser) {
   erase = useEraser;
   byId("pen").setAttribute("aria-pressed", String(!erase));
   byId("eraser").setAttribute("aria-pressed", String(erase));
+  drawing.refreshPreview();
 }
 
 for (const [name, shade] of palette) {
@@ -210,6 +211,7 @@ byId("home").addEventListener("click", returnHome);
 byId("choose-mode").addEventListener("click", returnHome);
 byId("width").addEventListener("input", event => {
   byId("width-value").value = event.target.value;
+  drawing.refreshPreview();
 });
 byId("strength").addEventListener("input", event => {
   const label = ["ほんのり", "控えめ", "ほどほど", "大胆", "めちゃくちゃ"][event.target.value - 1];

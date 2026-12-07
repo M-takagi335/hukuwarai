@@ -18,13 +18,14 @@ window.Drawing = (() => {
     context.globalCompositeOperation = "source-over";
   }
 
-  function create(canvas, brush, onChange) {
+  function create(canvas, brush, onChange, eraserRing) {
     const context = canvas.getContext("2d", { willReadFrequently: true });
     const operations = [];
     let pointer = null;
     let active = null;
     let editable = false;
     let visibleInk = false;
+    let previewPoint = null;
 
     function render() {
       context.clearRect(0, 0, canvas.width, canvas.height);
@@ -64,6 +65,30 @@ window.Drawing = (() => {
       };
     }
 
+    function refreshPreview() {
+      const { erase, width } = active ?? brush();
+      const visible = editable && previewPoint !== null && erase;
+      eraserRing.hidden = !visible;
+      canvas.toggleAttribute("data-eraser-preview", visible);
+      if (!visible) return;
+      eraserRing.style.left = `${previewPoint.x / canvas.width * 100}%`;
+      eraserRing.style.top = `${previewPoint.y / canvas.height * 100}%`;
+      eraserRing.style.width = `${width / canvas.width * 100}%`;
+    }
+
+    function updatePreview(event) {
+      const rect = canvas.getBoundingClientRect();
+      const inside = event.clientX >= rect.left && event.clientX <= rect.right &&
+        event.clientY >= rect.top && event.clientY <= rect.bottom;
+      previewPoint = inside ? point(event, rect) : null;
+      refreshPreview();
+    }
+
+    function hidePreview() {
+      previewPoint = null;
+      refreshPreview();
+    }
+
     function addPoints(event) {
       const rect = canvas.getBoundingClientRect();
       const samples = event.getCoalescedEvents?.() ?? [];
@@ -89,11 +114,19 @@ window.Drawing = (() => {
       pointer = event.pointerId;
       canvas.setPointerCapture(pointer);
       active = { ...brush(), points: [point(event, canvas.getBoundingClientRect())] };
+      updatePreview(event);
       render();
       onChange({ canUndo: false, visibleInk, drawing: true });
     });
 
+    canvas.addEventListener("pointerenter", event => {
+      if (event.isPrimary && event.pointerType !== "touch" && pointer === null) updatePreview(event);
+    });
+    canvas.addEventListener("pointerleave", hidePreview);
+
     canvas.addEventListener("pointermove", event => {
+      if (!event.isPrimary || (pointer !== null && event.pointerId !== pointer)) return;
+      if (event.pointerType !== "touch" || event.pointerId === pointer) updatePreview(event);
       if (event.pointerId !== pointer) return;
       addPoints(event);
       render();
@@ -105,6 +138,8 @@ window.Drawing = (() => {
       operations.push(active);
       active = null;
       pointer = null;
+      if (event.type === "pointerup" && event.pointerType !== "touch") updatePreview(event);
+      else hidePreview();
       update();
     }
 
@@ -114,10 +149,12 @@ window.Drawing = (() => {
 
     return {
       render,
+      refreshPreview,
       snapshot: () => strokes().map(stroke => ({ ...stroke, points: stroke.points.map(point => ({ ...point })) })),
       setEditable(value) {
         editable = value;
         canvas.toggleAttribute("data-readonly", !value);
+        if (!value) hidePreview();
       },
       undo() {
         if (pointer !== null || !editable) return;

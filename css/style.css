@@ -97,6 +97,16 @@ main { max-width: 1140px; margin: auto; padding: 0 20px 24px; }
 .paper { position: relative; border-radius: 4px; border: 1px solid #cdbfa4; box-shadow: 4px 5px 0 #e4d8ba; background: var(--paper); }
 canvas { display: block; width: 100%; height: auto; aspect-ratio: 16/11; cursor: crosshair; touch-action: none; user-select: none; }
 canvas[data-readonly] { cursor: default; touch-action: auto; }
+canvas[data-eraser-preview] { cursor: none; }
+.brush-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#eraser-ring {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  outline: 1px solid #292621;
+  box-shadow: 0 0 0 2px #fffdf6;
+}
 .controls { min-width: 0; padding: 14px; background: #f1e8d5; border: 1px solid var(--line); border-radius: 13px; }
 .tool-row { display: flex; gap: 7px; }
 .tool-row button { flex: 1; padding-inline: .3rem; }
