@@ -95,6 +95,8 @@ main { max-width: 1140px; margin: auto; padding: 0 20px 24px; }
 #change-prompt { flex-shrink: 0; }
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(228px, 258px); align-items: start; gap: 22px; }
 .paper { position: relative; border-radius: 4px; border: 1px solid #cdbfa4; box-shadow: 4px 5px 0 #e4d8ba; background: var(--paper); }
+.canvas-viewport { overflow: hidden; border-radius: 3px; }
+.canvas-surface { position: relative; transform-origin: top left; }
 canvas { display: block; width: 100%; height: auto; aspect-ratio: 16/11; cursor: crosshair; touch-action: none; user-select: none; }
 canvas[data-readonly] { cursor: default; touch-action: auto; }
 canvas[data-eraser-preview] { cursor: none; }

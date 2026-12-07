@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#faf4e6">
   <title>書く福笑い</title>
   <link rel="icon" href="./assets/umbrella.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/style.css?v=4">
-  <script defer src="./js/drawing.js?v=2"></script>
+  <link rel="stylesheet" href="./css/style.css?v=5">
+  <script defer src="./js/drawing.js?v=3"></script>
   <script defer src="./js/distortion.js?v=3"></script>
   <script defer src="./js/prompts.js?v=2"></script>
   <script defer src="./js/main.js?v=5"></script>
@@ -46,8 +46,12 @@
       </div>
       <div class="desk">
         <div class="paper">
-          <canvas id="drawing" width="960" height="660" aria-label="お絵描きキャンバス">Canvas に対応したブラウザで遊べます。</canvas>
-          <div class="brush-overlay" aria-hidden="true"><span id="eraser-ring" hidden></span></div>
+          <div class="canvas-viewport">
+            <div class="canvas-surface">
+              <canvas id="drawing" width="960" height="660" aria-label="お絵描きキャンバス">Canvas に対応したブラウザで遊べます。</canvas>
+              <div class="brush-overlay" aria-hidden="true"><span id="eraser-ring" hidden></span></div>
+            </div>
+          </div>
         </div>
         <aside class="controls">
           <div id="draw-controls">

@@ -21,6 +21,14 @@ window.Drawing = (() => {
   function create(canvas, brush, onChange, eraserRing) {
     const context = canvas.getContext("2d", { willReadFrequently: true });
     const operations = [];
+    const surface = canvas.parentElement;
+    const viewport = surface.parentElement;
+    const touches = new Map();
+    let zoom = 1;
+    let viewX = 0;
+    let viewY = 0;
+    let pinch = null;
+    let pinching = false;
     let pointer = null;
     let active = null;
     let editable = false;
@@ -89,6 +97,47 @@ window.Drawing = (() => {
       refreshPreview();
     }
 
+    function setView(scale, x, y) {
+      zoom = scale;
+      viewX = Math.min(0, Math.max(1 - zoom, x));
+      viewY = Math.min(0, Math.max(1 - zoom, y));
+      surface.style.transform = zoom === 1 ? "" :
+        `translate(${viewX * 100}%, ${viewY * 100}%) scale(${zoom})`;
+    }
+
+    function pinchPosition() {
+      const [first, second] = touches.values();
+      const rect = viewport.getBoundingClientRect();
+      return {
+        x: ((first.clientX + second.clientX) / 2 - rect.left) / rect.width,
+        y: ((first.clientY + second.clientY) / 2 - rect.top) / rect.height,
+        distance: Math.max(1, Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY))
+      };
+    }
+
+    function startPinch() {
+      const position = pinchPosition();
+      pinch = {
+        anchorX: (position.x - viewX) / zoom,
+        anchorY: (position.y - viewY) / zoom,
+        distance: position.distance,
+        zoom
+      };
+      pinching = true;
+      // The first finger may have started a stroke before the second arrived.
+      active = null;
+      pointer = null;
+      hidePreview();
+      render();
+      onChange({ canUndo: false, visibleInk, drawing: true });
+    }
+
+    function movePinch() {
+      const position = pinchPosition();
+      const scale = Math.min(4, Math.max(1, pinch.zoom * position.distance / pinch.distance));
+      setView(scale, position.x - pinch.anchorX * scale, position.y - pinch.anchorY * scale);
+    }
+
     function addPoints(event) {
       const rect = canvas.getBoundingClientRect();
       const samples = event.getCoalescedEvents?.() ?? [];
@@ -109,7 +158,15 @@ window.Drawing = (() => {
     }
 
     canvas.addEventListener("pointerdown", event => {
-      if (!editable || pointer !== null || event.button !== 0 || !event.isPrimary) return;
+      if (!editable || event.button !== 0) return;
+      if (event.pointerType === "touch") {
+        if (pointer !== null && !touches.size) return;
+        touches.set(event.pointerId, event);
+        canvas.setPointerCapture(event.pointerId);
+        if (touches.size === 2) startPinch();
+        if (pinching) return;
+      }
+      if (pointer !== null || pinching || !event.isPrimary) return;
       event.preventDefault();
       pointer = event.pointerId;
       canvas.setPointerCapture(pointer);
@@ -120,12 +177,16 @@ window.Drawing = (() => {
     });
 
     canvas.addEventListener("pointerenter", event => {
-      if (event.isPrimary && event.pointerType !== "touch" && pointer === null) updatePreview(event);
+      if (event.isPrimary && event.pointerType !== "touch" && pointer === null && !pinching) updatePreview(event);
     });
     canvas.addEventListener("pointerleave", hidePreview);
 
     canvas.addEventListener("pointermove", event => {
-      if (!event.isPrimary || (pointer !== null && event.pointerId !== pointer)) return;
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, event);
+        if (pinching && touches.size >= 2) movePinch();
+      }
+      if (pinching || !event.isPrimary || (pointer !== null && event.pointerId !== pointer)) return;
       if (event.pointerType !== "touch" || event.pointerId === pointer) updatePreview(event);
       if (event.pointerId !== pointer) return;
       addPoints(event);
@@ -133,6 +194,15 @@ window.Drawing = (() => {
     });
 
     function finish(event) {
+      if (touches.delete(event.pointerId) && pinching) {
+        if (touches.size >= 2) startPinch();
+        if (!touches.size) {
+          pinching = false;
+          pinch = null;
+          update();
+        }
+        return;
+      }
       if (event.pointerId !== pointer) return;
       if (event.type === "pointerup") addPoints(event);
       operations.push(active);
@@ -154,7 +224,10 @@ window.Drawing = (() => {
       setEditable(value) {
         editable = value;
         canvas.toggleAttribute("data-readonly", !value);
-        if (!value) hidePreview();
+        if (!value) {
+          hidePreview();
+          setView(1, 0, 0);
+        }
       },
       undo() {
         if (pointer !== null || !editable) return;
