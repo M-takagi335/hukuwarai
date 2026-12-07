@@ -6,15 +6,16 @@
   <meta name="theme-color" content="#faf4e6">
   <title>書く福笑い</title>
   <link rel="icon" href="./assets/umbrella.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/style.css?v=2">
+  <link rel="stylesheet" href="./css/style.css?v=3">
   <script defer src="./js/drawing.js"></script>
   <script defer src="./js/distortion.js?v=3"></script>
   <script defer src="./js/prompts.js"></script>
-  <script defer src="./js/main.js?v=3"></script>
+  <script defer src="./js/main.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
-    <div class="brand"><img src="./assets/umbrella.svg" alt="" width="37" height="37"><span>書く福笑い</span></div>
+    <div id="brand" class="brand"><img src="./assets/umbrella.svg" alt="" width="37" height="37"><span>書く福笑い</span></div>
+    <button id="home" class="home" hidden>← ホームへ</button>
     <ol class="steps" aria-label="ゲームの進行">
       <li aria-current="step">はじめる</li><li>描く</li><li>できあがり</li>
     </ol>

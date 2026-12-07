@@ -38,6 +38,7 @@ function updateControls() {
   byId("transform").disabled = animating || !state.visibleInk || state.drawing;
   for (const id of ["before", "after", "strength", "restart", "choose-mode"]) byId(id).disabled = animating;
   byId("save").disabled = animating || saving;
+  byId("home").disabled = animating || state.drawing;
 }
 
 function showMode(next) {
@@ -45,6 +46,8 @@ function showMode(next) {
   const isResult = mode === "result";
   byId("start").hidden = mode !== "start";
   byId("game").hidden = mode === "start";
+  byId("brand").hidden = mode !== "start";
+  byId("home").hidden = mode === "start";
   byId("draw-controls").hidden = isResult;
   byId("result-controls").hidden = !isResult;
   byId("restart").hidden = !isResult;
@@ -197,10 +200,14 @@ byId("restart").addEventListener("click", () => {
   resetDrawing();
   startDrawing(playMode);
 });
-byId("choose-mode").addEventListener("click", () => {
+function returnHome() {
+  if (state.canUndo && !window.confirm("ホームに戻ると、いまの絵は消えます。戻りますか？")) return;
   resetDrawing();
   showMode("start");
-});
+}
+
+byId("home").addEventListener("click", returnHome);
+byId("choose-mode").addEventListener("click", returnHome);
 byId("width").addEventListener("input", event => {
   byId("width-value").value = event.target.value;
 });
