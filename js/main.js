@@ -2,14 +2,6 @@
 
 const byId = id => document.getElementById(id);
 const canvas = byId("drawing");
-const prompts = [
-  "犬", "猫", "うさぎ", "魚", "ちょうちょ", "カメ",
-  "車", "電車", "飛行機", "船", "自転車",
-  "家", "学校", "ビル", "橋",
-  "花", "木", "きのこ", "雲", "山",
-  "りんご", "バナナ", "ケーキ", "おにぎり", "アイスクリーム",
-  "時計", "傘", "靴", "かばん", "メガネ", "カップ", "鉛筆", "本"
-];
 const palette = [
   ["墨", "#292621"], ["赤", "#c74c3d"], ["山吹", "#c78412"],
   ["緑", "#267362"], ["青", "#355d9f"], ["紫", "#804f85"]
@@ -17,7 +9,8 @@ const palette = [
 
 let color = palette[0][1];
 let erase = false;
-let promptIndex = Math.floor(Math.random() * prompts.length);
+let playMode = "prompt";
+let currentPrompt = "";
 let mode = "start";
 let state = { canUndo: false, visibleInk: false, drawing: false };
 let original = [];
@@ -43,7 +36,7 @@ function updateControls() {
   byId("clear").disabled = !state.visibleInk || state.drawing;
   byId("change-prompt").disabled = state.drawing;
   byId("transform").disabled = animating || !state.visibleInk || state.drawing;
-  for (const id of ["before", "after", "strength", "restart"]) byId(id).disabled = animating;
+  for (const id of ["before", "after", "strength", "restart", "choose-mode"]) byId(id).disabled = animating;
   byId("save").disabled = animating || saving;
 }
 
@@ -55,21 +48,27 @@ function showMode(next) {
   byId("draw-controls").hidden = isResult;
   byId("result-controls").hidden = !isResult;
   byId("restart").hidden = !isResult;
-  byId("change-prompt").hidden = isResult;
-  byId("prompt-label").textContent = isResult ? prompts[promptIndex] : "今日のお題";
-  byId("game-title").textContent = isResult ? "できあがり！" : prompts[promptIndex];
+  byId("choose-mode").hidden = !isResult;
+  const hasPrompt = playMode === "prompt";
+  byId("change-prompt").hidden = isResult || !hasPrompt;
+  byId("prompt-label").hidden = !hasPrompt;
+  byId("prompt-label").textContent = hasPrompt ? (isResult ? currentPrompt : "今日のお題") : "";
+  byId("game-title").textContent = isResult ? "できあがり！" : (hasPrompt ? currentPrompt : "自由に描く");
   byId("transform").textContent = isResult ? "もう一度変形する ↻" : "福笑いにする";
   drawing.setEditable(mode === "draw");
   document.querySelectorAll(".steps li").forEach((step, index) => {
     if (index === ["start", "draw", "result"].indexOf(mode)) step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
   });
-  byId("game-title").focus({ preventScroll: true });
+  byId(mode === "start" ? "start-prompt" : "game-title").focus({ preventScroll: true });
   updateControls();
 }
 
-function nextPrompt() {
-  promptIndex = (promptIndex + 1 + Math.floor(Math.random() * (prompts.length - 1))) % prompts.length;
+function startDrawing(nextMode) {
+  playMode = nextMode;
+  currentPrompt = playMode === "prompt" ? Prompts.draw() : "";
+  announce("");
+  showMode("draw");
 }
 
 function selectTool(useEraser) {
@@ -152,7 +151,7 @@ function save() {
   context.fillStyle = "#fffdf6";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(canvas, 0, 0);
-  const filename = `書く福笑い-${prompts[promptIndex]}-${showOriginal ? "元の絵" : "福笑い"}.png`;
+  const filename = `書く福笑い-${currentPrompt || "自由に描く"}-${showOriginal ? "元の絵" : "福笑い"}.png`;
   exportCanvas.toBlob(blob => {
     saving = false;
     updateControls();
@@ -171,11 +170,12 @@ function save() {
   }, "image/png");
 }
 
-byId("start-game").addEventListener("click", () => showMode("draw"));
+byId("start-prompt").addEventListener("click", () => startDrawing("prompt"));
+byId("start-free").addEventListener("click", () => startDrawing("free"));
 byId("change-prompt").addEventListener("click", () => {
-  nextPrompt();
-  byId("game-title").textContent = prompts[promptIndex];
-  announce(`お題は「${prompts[promptIndex]}」です。`);
+  currentPrompt = Prompts.draw();
+  byId("game-title").textContent = currentPrompt;
+  announce(`お題は「${currentPrompt}」です。`);
 });
 byId("pen").addEventListener("click", () => selectTool(false));
 byId("eraser").addEventListener("click", () => selectTool(true));
@@ -185,14 +185,21 @@ byId("transform").addEventListener("click", transform);
 byId("before").addEventListener("click", () => compare(true));
 byId("after").addEventListener("click", () => compare(false));
 byId("save").addEventListener("click", save);
-byId("restart").addEventListener("click", () => {
+function resetDrawing() {
   original = [];
   result = [];
   drawing.reset();
   selectTool(false);
-  nextPrompt();
   announce("");
-  showMode("draw");
+}
+
+byId("restart").addEventListener("click", () => {
+  resetDrawing();
+  startDrawing(playMode);
+});
+byId("choose-mode").addEventListener("click", () => {
+  resetDrawing();
+  showMode("start");
 });
 byId("width").addEventListener("input", event => {
   byId("width-value").value = event.target.value;
